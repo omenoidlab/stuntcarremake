@@ -57,7 +57,7 @@
 
 #define	FURTHEST_Z (131072.0f)
 
-GameModeType GameMode = TRACK_MENU;
+GameModeType GameMode = TITLE_SCREEN;
 
 // Both the following are used for keyboard input
 UINT keyPress = '\0';
@@ -73,6 +73,7 @@ IDirectSoundBuffer8 *OffRoadSoundBuffer = NULL;
 IDirectSoundBuffer8 *EngineSoundBuffers[8] = {NULL};
 
 IDirect3DTexture9 *g_pAtlas = NULL;
+static IDirect3DTexture9 *g_pTitleScreen = NULL;
 
 int wideScreen = 0;
 
@@ -655,6 +656,11 @@ HRESULT CALLBACK OnResetDevice( IDirect3DDevice9 *pd3dDevice,
 		return E_FAIL;
 	}
 
+	if (FAILED(D3DXCreateTextureFromFile(pd3dDevice, L"Bitmap\\stunt_car_racer_title_screen.png", &g_pTitleScreen)))
+	{
+		OutputDebugStringW(L"WARNING: Failed to load title screen texture\n");
+	}
+
 	InitAtlasCoord();
 
 	if ((hr = CreatePolygonVertexBuffer(pd3dDevice)) != S_OK)
@@ -1024,6 +1030,9 @@ long GetCurrentGameTick()
 
 void CALLBACK OnFrameMove( IDirect3DDevice9 *pd3dDevice, double fTime, float fElapsedTime, void *pUserContext )
 {
+	if (GameMode == TITLE_SCREEN)
+		return;
+
 	static D3DXVECTOR3 vUpVec( 0.0f, 1.0f, 0.0f );
 	static long frameCount = 0;
 	DWORD input = lastInput;	// take copy of user input
@@ -1670,6 +1679,42 @@ void CALLBACK OnFrameRender( IDirect3DDevice9 *pd3dDevice, double fTime, float f
     // Render the scene
     if ( SUCCEEDED( pd3dDevice->BeginScene() ) )
     {
+		if (GameMode == TITLE_SCREEN)
+		{
+			if (g_pTitleScreen && g_pSprite)
+			{
+				const D3DSURFACE_DESC *pBackBuffer = DXUTGetBackBufferSurfaceDesc();
+				UINT screenWidth = pBackBuffer->Width;
+				UINT screenHeight = pBackBuffer->Height;
+
+				D3DSURFACE_DESC texDesc;
+				g_pTitleScreen->GetLevelDesc(0, &texDesc);
+
+				float scaleX = static_cast<float>(screenWidth) / static_cast<float>(texDesc.Width);
+				float scaleY = static_cast<float>(screenHeight) / static_cast<float>(texDesc.Height);
+
+				D3DXMATRIX matScale;
+				D3DXMatrixScaling(&matScale, scaleX, scaleY, 1.0f);
+
+				g_pSprite->Begin(D3DXSPRITE_ALPHABLEND);
+				g_pSprite->SetTransform(&matScale);
+				g_pSprite->Draw(g_pTitleScreen, NULL, NULL, NULL, 0xFFFFFFFF);
+				g_pSprite->End();
+
+				float textScale = GetTextScale();
+				CDXUTTextHelper txtHelper(g_pFontLarge, g_pSprite, static_cast<int>(25 * textScale));
+				txtHelper.Begin();
+				RECT rc;
+				SetRect(&rc, 0, static_cast<int>(screenHeight * 0.75f), screenWidth, screenHeight);
+				g_pFontLarge->DrawText(g_pSprite, L"Press any key to continue", -1, &rc,
+					DT_CENTER | DT_NOCLIP, D3DXCOLOR(1.0f, 1.0f, 1.0f, 1.0f));
+				txtHelper.End();
+			}
+
+			pd3dDevice->EndScene();
+			return;
+		}
+
 		// Disable Z buffer and polygon culling, ready for DrawBackdrop()
 		pd3dDevice->SetRenderState( D3DRS_ZENABLE, FALSE );
 		pd3dDevice->SetRenderState( D3DRS_CULLMODE, D3DCULL_NONE );
@@ -1805,6 +1850,12 @@ void CALLBACK KeyboardProc( UINT nChar, bool bKeyDown, bool bAltDown, void *pUse
 {
     if (bKeyDown)
     {
+		if (GameMode == TITLE_SCREEN)
+		{
+			GameMode = TRACK_MENU;
+			return;
+		}
+
 		keyPress = nChar;
         switch(nChar)
         {
@@ -1962,6 +2013,7 @@ void CALLBACK OnLostDevice( void *pUserContext )
 	FreeCockpitVertexBuffer();
 
 	if (g_pAtlas) g_pAtlas->Release(), g_pAtlas = NULL;
+	if (g_pTitleScreen) g_pTitleScreen->Release(), g_pTitleScreen = NULL;
 }
 
 
