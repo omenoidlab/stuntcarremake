@@ -1038,10 +1038,17 @@ struct MTXInterpolator
 	D3DXMATRIX oldMatTrans, newMatTrans;
 	D3DXQUATERNION oldQuatRot, newQuatRot;
 
-	MTXInterpolator()
+	// Last result, reused while the tick fraction is unchanged within a frame
+	D3DXMATRIX cachedMtx;
+	float cachedF;
+	bool cachedView;
+	bool cacheValid;
+
+	MTXInterpolator() : cachedF(0.0f), cachedView(false), cacheValid(false)
 	{
 		D3DXMatrixIdentity(&oldMatTrans);
 		D3DXMatrixIdentity(&newMatTrans);
+		D3DXMatrixIdentity(&cachedMtx);
 		oldQuatRot = D3DXQUATERNION(0, 0, 0, 1);
 		newQuatRot = D3DXQUATERNION(0, 0, 0, 1);
 	}
@@ -1054,10 +1061,14 @@ struct MTXInterpolator
 		newMatTrans = newTrans;
 		D3DXMATRIX newRotX = newRot;
 		D3DXQuaternionRotationMatrix(&newQuatRot, &newRotX);
+		cacheValid = false;
 	}
 
 	D3DXMATRIX CreateInterpolatedMtx(float f, bool view = false)
 	{
+		if (cacheValid && cachedF == f && cachedView == view)
+			return cachedMtx;
+
 		D3DXMATRIX result;
 		D3DXMATRIX trans = oldMatTrans + f * (newMatTrans - oldMatTrans);
 
@@ -1070,6 +1081,11 @@ struct MTXInterpolator
 			D3DXMatrixMultiply(&result, &trans, &rot);
 		else
 			D3DXMatrixMultiply(&result, &rot, &trans);
+
+		cachedMtx = result;
+		cachedF = f;
+		cachedView = view;
+		cacheValid = true;
 		return result;
 	}
 };
@@ -2196,18 +2212,20 @@ void CALLBACK OnFrameRender( IDirect3DDevice9 *pd3dDevice, double fTime, float f
 			case TRACK_MENU:
 				break;
 
-		case TRACK_PREVIEW:
-		{
-			// Draw Opponent's Car
+			case TRACK_PREVIEW:
+			{
+				// Draw Opponent's Car
 #ifdef SMOOTH
-			D3DMATRIX mtx = InterpolatorCarOpponent.CreateInterpolatedMtx(GameTicker.TickPercent);
-			pd3dDevice->SetTransform(D3DTS_WORLD, &mtx);
+				D3DMATRIX mtx = InterpolatorCarOpponent.CreateInterpolatedMtx(GameTicker.TickPercent);
+				pd3dDevice->SetTransform(D3DTS_WORLD, &mtx);
 #else
-			pd3dDevice->SetTransform(D3DTS_WORLD, &matWorldOpponentsCar);
+				pd3dDevice->SetTransform(D3DTS_WORLD, &matWorldOpponentsCar);
 #endif
-			DrawCar(pd3dDevice);
-		}
-			break;			case GAME_IN_PROGRESS:
+				DrawCar(pd3dDevice);
+				break;
+			}
+
+			case GAME_IN_PROGRESS:
 			case GAME_OVER:
 			{
 				// Draw Opponent's Car
@@ -2218,7 +2236,7 @@ void CALLBACK OnFrameRender( IDirect3DDevice9 *pd3dDevice, double fTime, float f
 				pd3dDevice->SetTransform(D3DTS_WORLD, &matWorldOpponentsCar);
 #endif
 				DrawCar(pd3dDevice);
-			}
+
 				if (bOutsideView)
 				{
 					// Draw Player1's Car
@@ -2236,6 +2254,7 @@ void CALLBACK OnFrameRender( IDirect3DDevice9 *pd3dDevice, double fTime, float f
 					DrawCockpit(pd3dDevice);
 				}
 				break;
+			}
 		}
 
 		if (GameMode == GAME_IN_PROGRESS)
