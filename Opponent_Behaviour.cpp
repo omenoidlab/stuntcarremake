@@ -230,6 +230,7 @@ static COORD_3D opp_shadow_front_right;
 static COORD_3D opp_shadow_rear_left_old, opp_shadow_rear_right_old;
 static COORD_3D opp_shadow_front_left_old, opp_shadow_front_right_old;
 static bool opp_draw_shadow = true;
+static bool opp_shadow_needs_init = true;
 #endif
 
 // wheel heights
@@ -315,6 +316,9 @@ static void ResetOpponent (void)
 
 	player_close_to_opponent = FALSE;
 	opponent_behind_player = FALSE;
+#ifdef SMOOTH
+	opp_shadow_needs_init = true;
+#endif
 	return;
 	}
 
@@ -841,6 +845,14 @@ bool draw_shadow = TRUE;
 	// Store draw flag for interpolation (shadow will be rendered with interpolation during frame render)
 	// Old shadow positions were saved at the START of this function
 	opp_draw_shadow = draw_shadow;
+	if (opp_shadow_needs_init)
+	{
+		opp_shadow_needs_init = false;
+		opp_shadow_rear_left_old = opp_shadow_rear_left;
+		opp_shadow_rear_right_old = opp_shadow_rear_right;
+		opp_shadow_front_left_old = opp_shadow_front_left;
+		opp_shadow_front_right_old = opp_shadow_front_right;
+	}
 #else
 	// Without smoothing, store shadow triangles immediately
 	RemoveShadowTriangles();

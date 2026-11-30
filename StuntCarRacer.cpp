@@ -1268,17 +1268,21 @@ struct Ticker
 			elapsedSeconds = maxAccumulation;
 
 		TickFraction += elapsedSeconds;
+		if (TickFraction > maxAccumulation)
+			TickFraction = maxAccumulation;
 
-		// Count how many full ticks are due (drain the accumulator fully)
+		// Game logic runs once per frame, so consume one tick and carry any backlog to later frames
 		TicksAccumulated = 0;
-		while (TickFraction >= TickDuration)
+		if (TickFraction >= TickDuration)
 		{
 			TickFraction -= TickDuration;
-			++TicksAccumulated;
+			TicksAccumulated = 1;
 		}
 		DoFrame = TicksAccumulated > 0;
 
 		TickPercent = TickFraction / TickDuration;
+		if (TickPercent > 1.0f)
+			TickPercent = 1.0f;
 	}
 
 	float TargetFPS;
@@ -1286,7 +1290,7 @@ struct Ticker
 	float TickFraction;
 	float TickPercent;
 	bool  DoFrame;
-	int   TicksAccumulated;  // number of physics ticks due this frame (normally 0 or 1)
+	int   TicksAccumulated;  // 1 if a physics tick is due this frame, else 0
 };
 
 
@@ -2113,25 +2117,38 @@ void CALLBACK OnFrameRender( IDirect3DDevice9 *pd3dDevice, double fTime, float f
     {
 		if (GameMode == TITLE_SCREEN)
 		{
-			if (g_pTitleScreen && g_pSprite)
+			V(pd3dDevice->Clear(0, NULL, D3DCLEAR_TARGET, 0xff000000, 1.0f, 0));
+			if (g_pSprite)
 			{
 				const D3DSURFACE_DESC *pBackBuffer = DXUTGetBackBufferSurfaceDesc();
 				UINT screenWidth = pBackBuffer->Width;
 				UINT screenHeight = pBackBuffer->Height;
 
-				D3DSURFACE_DESC texDesc;
-				g_pTitleScreen->GetLevelDesc(0, &texDesc);
+				if (g_pTitleScreen)
+				{
+					D3DSURFACE_DESC texDesc;
+					g_pTitleScreen->GetLevelDesc(0, &texDesc);
 
-				float scaleX = static_cast<float>(screenWidth) / static_cast<float>(texDesc.Width);
-				float scaleY = static_cast<float>(screenHeight) / static_cast<float>(texDesc.Height);
+					// Uniform scale, centred, so the artwork keeps its aspect ratio
+					float scaleX = static_cast<float>(screenWidth) / static_cast<float>(texDesc.Width);
+					float scaleY = static_cast<float>(screenHeight) / static_cast<float>(texDesc.Height);
+					float scale = (scaleX < scaleY) ? scaleX : scaleY;
 
-				D3DXMATRIX matScale;
-				D3DXMatrixScaling(&matScale, scaleX, scaleY, 1.0f);
+					D3DXMATRIX matImage;
+					D3DXMatrixScaling(&matImage, scale, scale, 1.0f);
+					matImage._41 = (screenWidth - texDesc.Width * scale) * 0.5f;
+					matImage._42 = (screenHeight - texDesc.Height * scale) * 0.5f;
 
-				g_pSprite->Begin(D3DXSPRITE_ALPHABLEND);
-				g_pSprite->SetTransform(&matScale);
-				g_pSprite->Draw(g_pTitleScreen, NULL, NULL, NULL, 0xFFFFFFFF);
-				g_pSprite->End();
+					g_pSprite->Begin(D3DXSPRITE_ALPHABLEND);
+					g_pSprite->SetTransform(&matImage);
+					g_pSprite->Draw(g_pTitleScreen, NULL, NULL, NULL, 0xFFFFFFFF);
+					g_pSprite->End();
+
+					// The sprite is shared with the text code, which expects no transform
+					D3DXMATRIX matIdentity;
+					D3DXMatrixIdentity(&matIdentity);
+					g_pSprite->SetTransform(&matIdentity);
+				}
 
 				float textScale = GetTextScale();
 				CDXUTTextHelper txtHelper(g_pFontLarge, g_pSprite, static_cast<int>(25 * textScale));
