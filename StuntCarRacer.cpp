@@ -2583,8 +2583,9 @@ INT WINAPI WinMain( HINSTANCE, HINSTANCE, LPSTR, int )
 		initialHeight = (initialWidth * 3) / 5;
 	}
 	
-    DXUTCreateDevice( D3DADAPTER_DEFAULT, true, initialWidth, initialHeight, IsDeviceAcceptable, ModifyDeviceSettings );
+	// Must be set before the device is created: OnCreateDevice sizes the fonts using GetTextScale(), which depends on wideScreen
 	wideScreen = 1;
+    DXUTCreateDevice( D3DADAPTER_DEFAULT, true, initialWidth, initialHeight, IsDeviceAcceptable, ModifyDeviceSettings );
 
 //	DXUTSetConstantFrameTime( true, 0.033f );	// Doesn't seem to work
 
